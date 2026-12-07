@@ -54,6 +54,20 @@ import Link from "/src/components/Article/Link.astro";
      * @type {Promise<void> | null}
      */
     let queuePromise = null;
+    /**
+     * GET リクエストの結果をキャッシュする期間（ミリ秒）
+     */
+    const GET_CACHE_DURATION = 1_000;
+    /**
+     * キャッシュしたピクセル一覧のレスポンス
+     * @type {Promise<Response> | null}
+     */
+    let cachedPixelListResponse = null;
+    /**
+     * 最後にピクセル一覧の取得を開始した時刻（ミリ秒）
+     * @type {number}
+     */
+    let lastPixelFetchAt = 0;
 
     /**
      * 指定された期間待ちます。
@@ -64,6 +78,24 @@ import Link from "/src/components/Article/Link.astro";
     }
 
     /**
+     * ピクセル情報を取得します。
+     * 短時間に何度も呼び出された場合は、取得済みのレスポンスを返します。
+     * @param {RequestInfo | URL} input リクエスト URL
+     * @param {RequestInit | undefined} init リクエストの設定
+     * @returns {Promise<Response>} ピクセル情報のレスポンス
+     */
+    async function fetchPixels(input, init) {
+        if (cachedPixelListResponse && Date.now() - lastPixelFetchAt < GET_CACHE_DURATION) {
+            return (await cachedPixelListResponse).clone();
+        }
+
+        lastPixelFetchAt = Date.now();
+        cachedPixelListResponse = originalFetch(input, init);
+
+        return (await cachedPixelListResponse).clone();
+    }
+
+    /**
      * 上書きする fetch 関数
      * @param {RequestInfo | URL} input
      * @param {RequestInit | undefined} init
@@ -71,12 +103,13 @@ import Link from "/src/components/Article/Link.astro";
     async function fetch(input, init) {
         const url = new URL(input);
         if ((init?.method ?? "GET") === "GET" && url.href.startsWith("https://docs.mirrei.dev/api/meister/js/2026/pixels")) {
-            return await originalFetch(input, init);
+            return await fetchPixels(input, init);
         } else if (init?.method === "PUT" && url.href.startsWith("https://docs.mirrei.dev/api/meister/js/2026/pixels/")) {
             const [_, xStr, yStr] = /\/pixels\/(\d+)\/(\d+)$/.exec(url.href) ?? [];
             const x = parseInt(xStr ?? "-1");
             const y = parseInt(yStr ?? "-1");
             if (x === -1 || y === -1) throw new Error("ライブラリエラー: X, Y 座標が読み取れませんでした。");
+            if (!(x >= 0 && x < 100 && y >= 0 && y < 50)) throw new Error("ライブラリエラー: X, Y 座標がキャンバスの範囲外です。");
 
             const request = new Request(input, init);
             const text = await request.text();
@@ -230,6 +263,22 @@ setInterval(() => {
 つまり、秒間 1000 リクエストを送信することになります。
 
 このように、受講者が意図せず大量のリクエストを送信してしまうことも考えられるので、500 ミリ秒未満の同期間隔は弾くようにしています。
+
+### GET リクエストをキャッシュする
+
+GET リクエストも、同じレスポンスを何度も取得しないように保護されています。
+
+```js
+/**
+ * GET リクエストの結果をキャッシュする期間（ミリ秒）
+ */
+const GET_CACHE_DURATION = 1_000;
+```
+
+ピクセル情報の取得は 1 秒あたり 1 回までに制限され、それより短い間隔で呼び出された場合は、最後に取得したレスポンスをそのまま返します。
+また、取得中に別のリクエストが発生した場合は、その取得処理を共有します。
+
+これにより、たとえば `setInterval` の外で `fetch` を繰り返し呼び出すようなコードを書いてしまっても、サーバーへのリクエストは 1 秒あたり 1 回までに抑えられます。
 
 ### 財布に嫌がらせする（しないで）
 
