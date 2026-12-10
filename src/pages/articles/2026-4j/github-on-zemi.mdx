@@ -1,0 +1,162 @@
+---
+layout: /src/layouts/ArticleLayout.astro
+title: いかにしてチーム開発を GitHub で回すか。CI/CD とかの話
+description: プロコンゼミでガチガチに GitHub を使ったので、ごく個人的に素晴らしかった点を挙げておく
+written_by: Mirrei
+created_at: 2026-12-09 11:31:38
+updated_at: null
+parent: null
+---
+
+import CaptionImage from "/src/components/Article/CaptionImage.astro";
+import Tips from "/src/components/Article/Tips.astro";
+import Info from "/src/components/Article/Info.astro";
+import Caution from "/src/components/Article/Caution.astro";
+
+<Info>
+この記事は LLM による文章を使用していません。
+
+この記事は、地球・環境・省エネルギーのレポートの執筆時間を犠牲に執筆されています。
+弁明させていただくと、提出期限に間に合ってはいます。
+</Info>
+
+アドベントカレンダーでなんか勢いよく 2 枠取ってしまったので、かなり締め切りに苦しみながら書いています。
+
+以前プロコンに出場した時、Git を使っていたものの開発が全く回らず、締め切りに苦しんだ経験があります。
+
+そんな中[インターン先](https://x.com/mirrei_y/status/2027987194703663210)で CI/CD を使った開発、および企業のチーム開発に触れる機会があり感銘を受けました。
+以後私は個人開発（LLM によるコーディング）でも Gitea サーバーを立ち上げ、Gitea Actions および GitHub Actions を用いて自動デプロイ環境を整えるなどしています。
+
+今年も、高専プロコンではありませんが、初心者も含めたチームで継続的に開発する機会がゼミ内でありましたので、どのように GitHub を活用しているか紹介します。
+
+## GitHub の活用法
+
+### Issue を活用する
+
+人は ToDo を一瞬で忘れます。
+
+例えば会議中。
+新しいアイデアが出てきて、それを膨らませている最中に、既存の手法に問題があったとする。
+その問題は、何もしなければ 5 分後にはなかったことになるでしょう。
+
+議事録を取るのもいいですが、結局修正するかどうかのトリアージはできませんし、修正すると決定した場合でも、そのタスク管理を一括して行えないのは不便です。
+
+そこで Issue です。
+
+<CaptionImage src="/attachments/articles/2026-4j/github-on-zemi/issues.webp" caption="このドキュメントをホスティングしているリポジトリの Issues 画面。" />
+
+とりあえず書く、迷ったら書く、思いついたら書く、を習慣化することで、日々の小さな気づきやアイデアを忘れずに管理することができます。
+
+トリアージもこのまま行えます。
+
+<CaptionImage src="/attachments/articles/2026-4j/github-on-zemi/issues-triaged.webp" caption="実際の開発中プロジェクトの Issues 画面。" />
+
+私たちのチームでは、Issue を立てて、その後 Pull Request を作り、マージすることで main にコミットできる方式をとっています。
+直プッシュは branch rulesets で拒否しています。
+
+### Projects
+
+という風に Issue を活用しているので、締め切りや進捗の管理には Projects を利用しています。
+
+いわゆるカンバンボードとガントチャートを簡単に表示できるので非常に便利。
+
+<CaptionImage src="/attachments/articles/2026-4j/github-on-zemi/projects-kanban.webp" caption="Projects 画面の Backlog タブ。" />
+
+<CaptionImage src="/attachments/articles/2026-4j/github-on-zemi/projects-gantt.webp" caption="Projects 画面の Roadmap タブ。" />
+
+<small>ちなみに進捗は遅れ気味です。</small>
+
+### レビュー文化
+
+バックエンド・フロントエンド・アルゴリズムなど、チームごとにレビュアーを設定し、またすべての PR を把握するレビュアーも一人つけるようにしています。
+
+全体を把握している人に負担をかけすぎず、開発がそれぞれのチームで円滑に進むので入れてよかったと思います。
+
+ただ、Request Change が頻発するので心苦しかったりする。
+
+### CI/CD
+
+Nuxt を使用して開発しているので、Cloudflare Workers を用いて自動でデプロイされるようにしています。
+
+Pull Request ごとにデプロイして、ブラウザで見れるので結構便利です。
+
+<CaptionImage src="/attachments/articles/2026-4j/github-on-zemi/cicd-cloudflare.webp" caption="Cloudflare Workers が PR へのプッシュを検知し、自動でビルドした際の結果メッセージ。" />
+
+また、自分でワークフローを組んで、Prettier を実行 (`pnpm format`) したのち、変更があればコミットするワークフローも組んでいます。
+
+これにより、メンバーごとの若干のコーディングスタイルのぶれ、あるいはドキュメントのぶれをある程度強制することができて便利です。
+
+<CaptionImage src="/attachments/articles/2026-4j/github-on-zemi/cicd-format.webp" caption="コミット後、GitHub Actions が自動でフォーマットコミットを出している図。" />
+
+#### インフラチームによる DevOps
+
+少数精鋭のインフラチームが IaC および CI/CD、いわゆる DevOps に取り組んでおり、上記のワークフローは日々改善が積み重ねられたりしています。
+
+最近は pnpm のインストールにキャッシュを利用するようにしました。
+メンバーの一部（主にインフラチーム）が Nix を常用しているので、Nix を用いたビルドについても取り組む予定です。
+
+<CaptionImage src="/attachments/articles/2026-4j/github-on-zemi/cicd-improvement.webp" caption="インフラチームによる活動。" />
+
+### AI に質問する
+
+これは私の導入したものではないのですが、チームリーダーが [Orca Bots](https://orca.dev/bots) を用いて Issue 上で AI を呼び出せるシステムを導入しています。
+
+<CaptionImage src="/attachments/articles/2026-4j/github-on-zemi/orca-bots.webp" caption="Orca Bots が Issue 上でリクエストに応答している図。" />
+
+## 問題点
+
+### Pull Request / Issue 間の連携や設定ができない
+
+Pull Request の Issue との連携がわかりにくく、Assignee/Reviewers の設定が忘れられがち、タイトルも適当に決められがちで、レビュー時に負担がかかっています。
+`Closes #N` を入れるなど、手動で Issue との連携が必要なところが初心者には厳しいようです。
+
+<CaptionImage src="/attachments/articles/2026-4j/github-on-zemi/pull-requests.webp" caption="実際の開発中プロジェクトの Pull Requests 画面。" />
+
+上記の例では、「style: コードをフォーマット」は後述する CI/CD による自動フォーマットによるコミットメッセージをそのまま反映しただけで、実際の作業内容は全く異なります。
+
+### Pull Request テンプレートを守ってくれない
+
+チームでは、以下のような Pull Request テンプレートを作成しています。
+
+```markdown
+<!--
+変な記号で囲まれている行はコメントです。
+ここの中身は投稿しても見えない特性を用いて、テンプレートの説明をしています。
+
+上書きするか、コメントの塊の後に内容を書きましょう。
+-->
+
+## 概要
+
+<!--
+この PR で何をしたいのかを、1〜2 行で書いてください。空欄でも大丈夫です。
+もちろんコミットメッセージに書いてあると思いますが、それをさらに PR の名前・概要として要約しましょう。
+
+例: トップページに見出しを追加しました。
+-->
+
+## 変更内容
+
+<!--
+何を変えたのかを、箇条書きで書いてください（半角ハイフン・スペースに続けて書いてください）。
+
+例:
+- `app/pages/index.vue` に見出しを追加した
+- ボタンの色を青に変えた
+-->
+```
+
+「style: コードをフォーマット」の例では、何も変更を加えず Pull Request が発行されています。
+これはテンプレートを守るような周知が足りなかったのが反省点です。
+
+<CaptionImage src="/attachments/articles/2026-4j/github-on-zemi/pull-requests-comment.webp" caption="Pull Request の画面。テンプレートが守られておらず、情報が薄い。" />
+
+## 感想
+
+意思疎通が回らないと、チーム開発は非常に難しい。
+これからの時代、エンジニアに求められるのは言語化能力です。
+
+今すぐパソカタをやめ、手書きでレポートを書きましょう。
+ミーティングを毎日6時間入れましょう。
+
+以上です。
