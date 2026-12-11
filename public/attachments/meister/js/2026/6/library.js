@@ -17,6 +17,20 @@
      * @type {Promise<void> | null}
      */
     let queuePromise = null;
+    /**
+     * GET リクエストの結果をキャッシュする期間（ミリ秒）
+     */
+    const GET_CACHE_DURATION = 1_000;
+    /**
+     * キャッシュしたピクセル一覧のレスポンス
+     * @type {Promise<Response> | null}
+     */
+    let cachedPixelListResponse = null;
+    /**
+     * 最後にピクセル一覧の取得を開始した時刻（ミリ秒）
+     * @type {number}
+     */
+    let lastPixelFetchAt = 0;
 
     /**
      * 指定された期間待ちます。
@@ -27,6 +41,24 @@
     }
 
     /**
+     * ピクセル情報を取得します。
+     * 短時間に何度も呼び出された場合は、取得済みのレスポンスを返します。
+     * @param {RequestInfo | URL} input リクエスト URL
+     * @param {RequestInit | undefined} init リクエストの設定
+     * @returns {Promise<Response>} ピクセル情報のレスポンス
+     */
+    async function fetchPixels(input, init) {
+        if (cachedPixelListResponse && Date.now() - lastPixelFetchAt < GET_CACHE_DURATION) {
+            return (await cachedPixelListResponse).clone();
+        }
+
+        lastPixelFetchAt = Date.now();
+        cachedPixelListResponse = originalFetch(input, init);
+
+        return (await cachedPixelListResponse).clone();
+    }
+
+    /**
      * 上書きする fetch 関数
      * @param {RequestInfo | URL} input
      * @param {RequestInit | undefined} init
@@ -34,7 +66,7 @@
     async function fetch(input, init) {
         const url = new URL(input);
         if ((init?.method ?? "GET") === "GET" && url.href.startsWith("https://docs.mirrei.dev/api/meister/js/2026/pixels")) {
-            return await originalFetch(input, init);
+            return await fetchPixels(input, init);
         } else if (init?.method === "PUT" && url.href.startsWith("https://docs.mirrei.dev/api/meister/js/2026/pixels/")) {
             const [_, xStr, yStr] = /\/pixels\/(\d+)\/(\d+)$/.exec(url.href) ?? [];
             const x = parseInt(xStr ?? "-1");
